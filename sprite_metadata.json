@@ -1,0 +1,30 @@
+{
+  "mario": {
+    "file": "mario_sprites.png",
+    "frame_width": 160,
+    "frame_height": 220,
+    "columns": 9,
+    "rows": 4,
+    "frame_count": 34,
+    "rows_description": [
+      "idle/standing",
+      "running",
+      "jumping/actions",
+      "damage/other"
+    ]
+  },
+  "peach": {
+    "file": "peach_sprites.png",
+    "frame_width": 160,
+    "frame_height": 220,
+    "columns": 9,
+    "rows": 4,
+    "frame_count": 34,
+    "rows_description": [
+      "idle/standing",
+      "running",
+      "jumping/actions",
+      "damage/other"
+    ]
+  }
+}
