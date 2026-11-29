@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Breno & Cassie — World 1</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#111827;color:#fff;font:16px system-ui;display:flex;justify-content:center;min-height:100vh;padding:18px}main{width:min(100%,1000px)}h1{margin:0 0 10px;color:#ffdf70;text-align:center;text-shadow:3px 3px #9b3b22}#frame{border:4px solid #f7f7ff;border-radius:12px;overflow:hidden;position:relative;background:#70c5f5;box-shadow:0 12px 30px #0007}canvas{width:100%;display:block;image-rendering:pixelated}#hud{position:absolute;top:8px;left:10px;right:10px;display:flex;justify-content:space-between;gap:8px;font:bold 15px monospace;text-shadow:2px 2px #000;background:#14203d99;padding:7px;border-radius:7px}#menu{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#071128bb;padding:15px}#card{max-width:540px;width:100%;text-align:center;background:#18274b;border:3px solid #ffdb63;border-radius:14px;padding:18px}#card h2{margin:0;color:#ffe274;font-size:clamp(24px,5vw,38px)}button{cursor:pointer;border:2px solid white;border-radius:9px;padding:10px 16px;margin:4px;background:#ffca4b;color:#18213b;font-weight:900}button:hover{filter:brightness(1.12)}.pick{background:#334b7b;color:#fff}.pick.active{outline:3px solid #ffe274}.controls{display:flex;justify-content:space-between;margin:10px 0;gap:8px;user-select:none}.controls div{display:flex;gap:8px}.controls button{width:64px;height:56px;font-size:23px;background:#30436e;color:white;touch-action:none}.hidden{display:none!important} #menu.hidden{display:none!important}.note{font-size:13px;color:#c6d5f5}
+</style>
+<main><h1>BRENO &amp; CASSIE — WORLD 1</h1><div id="frame"><canvas id="c" width="960" height="540"></canvas><div id="hud" class="hidden"><span id="stage">WORLD 1-1</span><span id="coin">COINS 0</span><span id="life">♥ 3</span><span id="score">SCORE 0</span></div><div id="menu"><div id="card"><h2>WORLD 1 — GREEN HILLS</h2><p>Quatro fases de plataforma! Pule nos inimigos, pegue moedas e alcance a bandeira.</p><p>Escolha seu personagem:</p><button class="pick active" data-char="mario">🍄 Breno</button><button class="pick" data-char="peach">👑 Cassie</button><p><button id="play">JOGAR</button></p><p class="note">← → / A D mover · Espaço / ↑ / W pular · P pausa</p></div></div></div><div class="controls"><div><button id="l">◀</button><button id="r">▶</button></div><div><button id="j">⤴</button></div></div><p class="note">Sprites recortados em células transparentes, sem suavização. Jogo original inspirado em plataformas clássicas.</p></main>
+<script>
+const canvas=document.querySelector('#c'),g=canvas.getContext('2d',{alpha:false}),menu=document.querySelector('#menu'),hud=document.querySelector('#hud');
+const imgs={mario:new Image(),peach:new Image()};imgs.mario.src='mario_sprites.png';imgs.peach.src='peach_sprites.png';
+let character='mario',keys={},game=false,paused=false,stage=0,coins=0,lives=3,score=0,camera=0,t=0,p,blocks=[],coinList=[],foes=[],goal=0,checkpoint=0;
+const levelData=[
+{length:3300,ground:[ [0,900],[1020,1800],[1900,3300]],plats:[[360,350,140],[620,285,130],[810,330,150],[1130,300,120],[1380,250,150],[1600,330,180],[2030,320,150],[2300,260,140],[2600,350,150],[2860,280,150]],pipes:[[740,330,65,65],[1740,300,80,95],[2470,310,70,85]],enemies:[500,850,1200,1530,2200,2700],coins:[300,380,640,840,1170,1420,1650,2080,2330,2650,2900]},
+{length:3600,ground:[[0,650],[780,1400],[1550,2400],[2580,3600]],plats:[[240,320,120],[480,250,120],[900,300,140],[1150,230,130],[1680,300,140],[1940,240,130],[2180,330,130],[2700,300,140],[2940,240,150],[3250,340,140]],pipes:[[570,335,65,60],[1290,310,70,85],[2300,315,80,80],[3150,300,70,95]],enemies:[350,1020,1800,2100,2800,3380],coins:[280,510,950,1200,1710,1980,2220,2740,2980,3300]},
+{length:3400,ground:[[0,1000],[1100,1900],[2040,3400]],plats:[[330,330,160],[580,270,130],[850,300,120],[1200,340,140],[1450,260,150],[1700,310,130],[2120,330,150],[2380,270,140],[2650,320,150],[3000,250,130]],pipes:[[680,335,65,60],[1600,300,70,90],[2550,310,75,90]],enemies:[450,900,1320,1760,2240,2800,3180],coins:[370,620,890,1240,1490,1740,2160,2420,2690,3040]},
+{length:3900,ground:[[0,800],[930,1600],[1740,2500],[2650,3900]],plats:[[280,330,120],[520,260,140],[720,310,120],[1030,300,140],[1260,230,140],[1500,330,130],[1820,300,140],[2050,240,150],[2300,330,130],[2750,310,150],[3000,250,150],[3300,330,140],[3540,260,140]],pipes:[[640,335,65,60],[1420,300,70,90],[2210,310,80,85],[3220,300,70,90]],enemies:[400,1100,1360,1900,2400,2860,3450,3700],coins:[320,550,760,1060,1290,1530,1850,2080,2330,2780,3030,3330,3570]}
+];
+function setup(){const d=levelData[stage];blocks=[];coinList=[];foes=[];camera=0;goal=d.length-90;
+ blocks.push({x:0,y:450,w:d.length,h:90,kind:'ground'});d.plats.forEach(([x,y,w])=>blocks.push({x,y,w,h:22,kind:'platform'}));d.pipes.forEach(([x,y,w,h])=>blocks.push({x,y,w,h,kind:'pipe'}));
+ d.coins.forEach(x=>coinList.push({x,y:blocks.find(b=>x>=b.x&&x<=b.x+b.w)?.y-65||350,taken:false}));
+ d.enemies.forEach(x=>foes.push({x,y:410,v:65,alive:true,kind:'goomba'}));
+ p={x:55,y:350,w:38,h:54,vx:0,vy:0,on:false,face:1,inv:0};checkpoint=55;}
+function start(){game=true;paused=false;stage=0;coins=0;score=0;lives=3;setup();menu.classList.add('hidden');hud.classList.remove('hidden')}
+function sprite(){
+ let im=imgs[character];
+ if(!im.complete||!im.naturalWidth){g.fillStyle='#e33';g.fillRect(p.x-camera,p.y,p.w,p.h);return}
+ // Cada célula mede 160x220. Não há redimensionamento da spritesheet:
+ // o navegador desenha o frame inteiro e mantém pixel art sem suavização.
+ g.imageSmoothingEnabled=false;
+ let frame;
+ if(!p.on) frame=22;                         // pose aérea
+ else if(Math.abs(p.vx)>10) frame=9+(Math.floor(t*10)%8); // corrida
+ else frame=0;                              // parado
+ let sx=(frame%9)*160, sy=Math.floor(frame/9)*220;
+ g.save();
+ if(p.face<0){
+   g.translate(p.x-camera+p.w,p.y);
+   g.scale(-1,1);
+   g.drawImage(im,sx,sy,160,220,0,0,p.w,p.h);
+ }else{
+   g.drawImage(im,sx,sy,160,220,p.x-camera,p.y,p.w,p.h);
+ }
+ g.restore();
+}
+function draw(){let d=levelData[stage],sky=['#79cafa','#6ac5f2','#7fd3f6','#76c2ee'][stage];g.fillStyle=sky;g.fillRect(0,0,960,540);
+ // clouds and distant hills
+ g.fillStyle='#eafaff';for(let i=0;i<8;i++){let x=(i*230-camera*.16)%1150;g.beginPath();g.arc(x+60,90+(i%3)*30,30,Math.PI,0);g.arc(x+95,80+(i%3)*30,38,Math.PI,0);g.arc(x+130,95+(i%3)*30,27,Math.PI,0);g.fill()}
+ g.fillStyle='#4db76d';for(let i=0;i<8;i++){let x=i*250-camera*.28;g.beginPath();g.arc(x+120,470,130,Math.PI,0);g.fill()}
+ // blocks
+ blocks.forEach(b=>{let x=b.x-camera;if(x<-150||x>1100)return;if(b.kind==='pipe'){g.fillStyle='#18883e';g.fillRect(x,b.y,b.w,b.h);g.fillStyle='#37cb62';g.fillRect(x+8,b.y+8,b.w-16,b.h);g.fillStyle='#08752d';g.fillRect(x-7,b.y,b.w+14,18);g.fillStyle='#51df70';g.fillRect(x,b.y,b.w,6)}else{g.fillStyle=b.kind==='ground'?'#a75d2c':'#b96b34';g.fillRect(x,b.y,b.w,b.h);g.fillStyle='#5bbd42';g.fillRect(x,b.y,b.w,9);g.fillStyle='#e0a35c';for(let xx=0;xx<b.w;xx+=38)g.fillRect(x+xx,b.y+17,4,b.h-20);g.strokeStyle='#743b22';g.lineWidth=2;g.strokeRect(x,b.y,b.w,b.h)}});
+ // coins
+ coinList.forEach(c=>{if(c.taken)return;g.fillStyle='#ffdc39';g.beginPath();g.ellipse(c.x-camera,c.y,9,14,0,0,Math.PI*2);g.fill();g.strokeStyle='#b77918';g.lineWidth=2;g.stroke()});
+ // enemies
+ foes.forEach(e=>{if(!e.alive)return;let x=e.x-camera;g.fillStyle='#9b4938';g.beginPath();g.ellipse(x,430,18,18,0,0,Math.PI*2);g.fill();g.fillStyle='#fff';g.fillRect(x-8,421,5,7);g.fillRect(x+3,421,5,7);g.fillStyle='#222';g.fillRect(x-6,423,2,4);g.fillRect(x+5,423,2,4);g.fillStyle='#5b2d20';g.fillRect(x-15,444,12,5);g.fillRect(x+5,444,12,5)});
+ // flag/goal
+ g.fillStyle='#eee';g.fillRect(goal-camera,295,7,155);g.fillStyle='#f34';g.beginPath();g.moveTo(goal-camera+7,300);g.lineTo(goal-camera+62,320);g.lineTo(goal-camera+7,342);g.fill();g.fillStyle='#ffcf55';g.fillRect(goal-camera-20,450,45,12);
+ if(p.inv>0&&Math.floor(t*15)%2===0){}else sprite();
+}
+function update(dt){t+=dt;if(paused)return;if(p.inv>0)p.inv-=dt;p.vx=0;if(keys.left||keys.ArrowLeft||keys.a){p.vx=-240;p.face=-1}if(keys.right||keys.ArrowRight||keys.d){p.vx=240;p.face=1}if((keys.jump||keys.ArrowUp||keys[' ']||keys.w)&&p.on){p.vy=-570;p.on=false}
+ p.vy+=1500*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.on=false;
+ blocks.forEach(b=>{const prevBottom=p.y+p.h-p.vy*dt;if(p.x+p.w>b.x&&p.x<b.x+b.w&&p.vy>=0&&prevBottom<=b.y+4&&p.y+p.h>=b.y){p.y=b.y-p.h;p.vy=0;p.on=true}});
+ coinList.forEach(c=>{if(!c.taken&&Math.abs(p.x+p.w/2-c.x)<25&&Math.abs(p.y+p.h/2-c.y)<35){c.taken=true;coins++;score+=100}});
+ foes.forEach(e=>{if(!e.alive)return;e.x+=e.v*dt;if(e.x<0||e.x>goal)e.v*=-1;if(p.x+p.w>e.x-17&&p.x<e.x+17&&p.y+p.h>412&&p.y<445){if(p.vy>80&&p.y+p.h<430){e.alive=false;p.vy=-360;score+=200}else hurt()}});
+ camera=Math.max(0,Math.min(goal-650,p.x-300));if(p.y>580)hurt();if(p.x>=goal){stage++;if(stage>=4){win()}else setup()}}
+function hurt(){if(p.inv>0)return;lives--;if(lives<=0){game=false;menu.classList.remove('hidden');document.querySelector('#card').innerHTML='<h2>GAME OVER</h2><p>Você chegou até WORLD 1-'+(stage+1)+'.</p><button onclick="start()">TENTAR NOVAMENTE</button>';hud.classList.add('hidden');return}p.x=Math.max(checkpoint,p.x-100);p.y=280;p.vy=0;p.inv=1.5}
+function win(){game=false;hud.classList.add('hidden');menu.classList.remove('hidden');document.querySelector('#card').innerHTML='<h2>WORLD 1 COMPLETO!</h2><p>Você venceu as quatro fases do primeiro mundo!<br>Moedas: '+coins+' · Pontos: '+score+'</p><button onclick="start()">JOGAR DE NOVO</button><p class="note">Este projeto usa fases originais inspiradas no gênero, não reproduz o mapa exato do jogo comercial.</p>'}
+function loop(){if(game){update(1/60);draw();document.querySelector('#stage').textContent='WORLD 1-'+(stage+1);document.querySelector('#coin').textContent='COINS '+coins;document.querySelector('#life').textContent='♥ '+lives;document.querySelector('#score').textContent='SCORE '+score}requestAnimationFrame(loop)}
+addEventListener('keydown',e=>{keys[e.key]=true;if(['ArrowLeft','ArrowRight','ArrowUp',' '].includes(e.key))e.preventDefault();if(e.key.toLowerCase()==='p'&&game)paused=!paused});addEventListener('keyup',e=>keys[e.key]=false);
+document.querySelectorAll('.pick').forEach(b=>b.onclick=()=>{character=b.dataset.char;document.querySelectorAll('.pick').forEach(x=>x.classList.toggle('active',x===b))});document.querySelector('#play').addEventListener('click',e=>{e.preventDefault();start()});
+function touch(id,k){let b=document.getElementById(id);b.onpointerdown=e=>{e.preventDefault();keys[k]=true};b.onpointerup=b.onpointerleave=b.onpointercancel=()=>keys[k]=false}touch('l','left');touch('r','right');touch('j','jump');requestAnimationFrame(loop);
+</script></html>
