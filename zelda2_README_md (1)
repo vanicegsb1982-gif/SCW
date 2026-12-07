@@ -1,0 +1,22 @@
+# Zelda II — Aventura do Breno (base para GitHub Pages)
+
+## Arquivos
+- `index.html`: página principal.
+- `style.css`: aparência e layout.
+- `app.js`: integração do emulador JSNES, carregamento de ROM e controles.
+- `assets/aventureiro_sprites.png`: sprites do aventureiro fornecidos pelo usuário (referência para o trabalho de substituição gráfica).
+
+## Publicar
+1. Envie `index.html`, `style.css`, `app.js` e a pasta `assets/` para a raiz do repositório.
+2. No GitHub, abra **Settings → Pages**.
+3. Escolha **Deploy from a branch**, branch `main`, pasta `/ (root)`.
+4. Abra a URL do GitHub Pages.
+5. Selecione uma ROM `.nes` que você tenha direito de usar e clique em **Carregar ROM**.
+
+## Limitações desta entrega
+- A página usa JSNES carregado de uma CDN, então precisa de internet para carregar a biblioteca.
+- A ROM não está incluída. Não publique ROMs comerciais sem autorização.
+- O arquivo `assets/aventureiro_sprites.png` é fornecido como material gráfico, mas **a substituição do personagem dentro de Zelda II ainda não foi aplicada**. Isso exige um patch CHR/tilemap específico para a ROM/região exata. Esta base executa ROMs NES, mas não transforma automaticamente os gráficos internos.
+- O callback de áudio ainda não foi ligado à saída WebAudio; portanto esta primeira base não reproduz o som. É necessário implementar a saída de áudio para cumprir o requisito de música/efeitos.
+
+Este pacote é uma base funcional de carregamento/emulação de ROM NES, não uma versão final modificada de Zelda II.
