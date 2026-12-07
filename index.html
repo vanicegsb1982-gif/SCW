@@ -1,85 +1,278 @@
-<!doctype html>
+
+<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#17130f">
-  <title>Zelda II — Aventura do Breno</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#101522">
+  <title>Zelda II - Aventura do Breno</title>
+
   <link rel="stylesheet" href="./style.css">
-  <!-- JSNES: emulador de NES executado no navegador -->
-  <script src="https://cdn.jsdelivr.net/npm/jsnes@0.9.1/dist/jsnes.min.js" defer></script>
-  <script src="./script.js" defer></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at top, #29334b, #101522 65%);
+      color: #fff;
+      font-family: Arial, sans-serif;
+      text-align: center;
+    }
+
+    header {
+      padding: 25px 15px 10px;
+    }
+
+    header h1 {
+      margin: 0;
+      color: #f5cf68;
+      font-size: clamp(25px, 5vw, 42px);
+      text-shadow: 3px 3px #6e321e;
+    }
+
+    header p {
+      color: #c6cbd8;
+      margin-top: 8px;
+    }
+
+    main {
+      width: min(950px, 94%);
+      margin: 20px auto;
+    }
+
+    .game-box {
+      position: relative;
+      background: #080b12;
+      border: 4px solid #a77b3d;
+      border-radius: 12px;
+      padding: 12px;
+      box-shadow: 0 0 30px #0009;
+    }
+
+    #game-screen {
+      display: block;
+      width: 100%;
+      max-width: 768px;
+      aspect-ratio: 256 / 240;
+      margin: auto;
+      background: #000;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    #screen-overlay {
+      position: absolute;
+      inset: 12px;
+      background: #05070de8;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      padding: 20px;
+    }
+
+    #screen-overlay h2 {
+      color: #f5cf68;
+      font-size: 30px;
+      margin: 0 0 12px;
+    }
+
+    #screen-overlay p {
+      color: #ddd;
+      max-width: 400px;
+      line-height: 1.5;
+    }
+
+    .controls {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin: 18px 0;
+    }
+
+    button,
+    .file-label {
+      border: 2px solid #d5a94e;
+      border-radius: 8px;
+      background: #26334b;
+      color: white;
+      padding: 12px 18px;
+      font-size: 15px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    button:hover,
+    .file-label:hover {
+      background: #465a7e;
+    }
+
+    #rom-file {
+      display: none;
+    }
+
+    .status-box {
+      background: #151e30;
+      border: 1px solid #394967;
+      border-radius: 8px;
+      padding: 12px;
+      margin-top: 15px;
+      color: #d8e0ed;
+      overflow-wrap: anywhere;
+    }
+
+    .instructions {
+      background: #151e30;
+      border-radius: 10px;
+      padding: 18px;
+      margin-top: 20px;
+      text-align: left;
+      line-height: 1.7;
+    }
+
+    .instructions h2 {
+      color: #f5cf68;
+      text-align: center;
+    }
+
+    .touch-controls {
+      display: grid;
+      grid-template-columns: repeat(3, 65px);
+      justify-content: center;
+      gap: 8px;
+      margin: 22px auto;
+      user-select: none;
+      touch-action: none;
+    }
+
+    .touch-controls button {
+      min-height: 55px;
+      padding: 8px;
+      font-size: 20px;
+      touch-action: none;
+    }
+
+    .touch-controls .empty {
+      visibility: hidden;
+    }
+
+    footer {
+      padding: 25px 10px;
+      color: #929bad;
+      font-size: 13px;
+    }
+  </style>
 </head>
+
 <body>
-  <main class="page">
-    <header class="site-header">
-      <div class="brand-mark" aria-hidden="true">⚔</div>
-      <p class="eyebrow">AVENTURA 8-BIT</p>
-      <h1>Zelda II <span>— Aventura do Breno</span></h1>
-      <p class="intro">Carregue sua ROM de Zelda II para jogar no navegador.</p>
-    </header>
 
-    <section class="console" aria-label="Console do jogo">
-      <div class="screen-frame">
-        <div class="screen">
-          <canvas id="game-screen" width="256" height="240" aria-label="Tela do jogo"></canvas>
-          <div class="screen-overlay" id="screen-overlay">
-            <div class="overlay-emblem">✦</div>
-            <strong id="overlay-title">A aventura espera</strong>
-            <p id="overlay-text">Selecione um arquivo Zelda II no formato .nes e clique em “Iniciar jogo”.</p>
-          </div>
-        </div>
+  <header>
+    <h1>⚔ ZELDA II ⚔</h1>
+    <p>Aventura do Breno</p>
+  </header>
+
+  <main>
+
+    <section class="game-box">
+
+      <canvas id="game-screen" width="256" height="240">
+        Seu navegador não suporta Canvas.
+      </canvas>
+
+      <div id="screen-overlay">
+        <h2 id="overlay-title">Zelda II</h2>
+        <p id="overlay-text">
+          Selecione sua ROM para começar a aventura.
+        </p>
       </div>
 
-      <div class="file-row">
-        <label class="file-picker" for="rom-file">Escolher ROM (.nes)</label>
-        <input id="rom-file" type="file" accept=".nes,application/octet-stream">
-        <span id="file-name">Nenhuma ROM selecionada</span>
-      </div>
-
-      <div class="button-row">
-        <button id="start-button" class="primary" type="button" disabled>Iniciar jogo</button>
-        <button id="pause-button" type="button" disabled>Pausar</button>
-        <button id="reset-button" type="button" disabled>Reiniciar</button>
-        <button id="mute-button" type="button" disabled>Som: ligado</button>
-      </div>
-      <p id="status" class="status" role="status">Aguardando uma ROM .nes.</p>
     </section>
 
-    <section class="controls-panel">
+    <div class="status-box">
+      <div id="status">Aguardando ROM...</div>
+      <div id="file-name">Nenhum arquivo selecionado</div>
+    </div>
+
+    <div class="controls">
+
+      <label class="file-label" for="rom-file">
+        Escolher ROM
+      </label>
+
+      <input
+        type="file"
+        id="rom-file"
+        accept=".nes"
+      >
+
+      <button id="start-button">
+        Iniciar jogo
+      </button>
+
+      <button id="pause-button">
+        Pausar
+      </button>
+
+      <button id="reset-button">
+        Reiniciar
+      </button>
+
+      <button id="mute-button">
+        Silenciar
+      </button>
+
+    </div>
+
+    <section class="instructions">
       <h2>Controles</h2>
-      <div class="keyboard-controls">
-        <span><kbd>↑ ↓ ← →</kbd> Mover</span>
-        <span><kbd>Z</kbd> A</span>
-        <span><kbd>X</kbd> B</span>
-        <span><kbd>Enter</kbd> Start</span>
-        <span><kbd>Shift</kbd> Select</span>
-      </div>
-      <div class="touch-controls">
-        <div class="dpad" aria-label="Direcional">
-          <button type="button" data-button="up" aria-label="Cima">▲</button>
-          <div>
-            <button type="button" data-button="left" aria-label="Esquerda">◀</button>
-            <button type="button" data-button="down" aria-label="Baixo">▼</button>
-            <button type="button" data-button="right" aria-label="Direita">▶</button>
-          </div>
-        </div>
-        <div class="action-pad">
-          <button type="button" data-button="b">B</button>
-          <button type="button" data-button="a">A</button>
-          <button type="button" data-button="select">SELECT</button>
-          <button type="button" data-button="start">START</button>
-        </div>
-      </div>
+
+      <p>
+        <strong>Setas:</strong> movimentar o personagem
+        <br>
+        <strong>Z:</strong> botão B
+        <br>
+        <strong>X:</strong> botão A
+        <br>
+        <strong>Enter:</strong> Start
+        <br>
+        <strong>Shift:</strong> Select
+      </p>
     </section>
 
-    <section class="info-panel">
-      <h2>Sobre esta versão</h2>
-      <p>O emulador executa a ROM NES que você selecionar, incluindo as fases, mapas, inimigos e músicas que já existem nela. Para jogar Zelda II, selecione uma ROM válida de Zelda II: The Adventure of Link, no formato <code>.nes</code>.</p>
-      <p>O pacote não inclui a ROM. A troca do personagem original pelo Breno também não é aplicada automaticamente: isso exige um patch gráfico específico para a versão exata da ROM.</p>
+    <section class="touch-controls" aria-label="Controles de toque">
+
+      <button class="empty" tabindex="-1"> </button>
+      <button data-button="up">▲</button>
+      <button class="empty" tabindex="-1"> </button>
+
+      <button data-button="left">◀</button>
+      <button data-button="down">▼</button>
+      <button data-button="right">▶</button>
+
+      <button data-button="select">SEL</button>
+      <button data-button="b">B</button>
+      <button data-button="a">A</button>
+
+      <button class="empty" tabindex="-1"> </button>
+      <button data-button="start">START</button>
+      <button class="empty" tabindex="-1"> </button>
+
     </section>
 
-    <footer>Projeto de fã para execução local no navegador. A biblioteca JSNES é carregada pela internet; mantenha a conexão ativa.</footer>
   </main>
+
+  <footer>
+    Projeto Aventura do Breno • Emulador NES
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/jsnes@0.9.1/dist/jsnes.min.js"></script>
+  <script src="./script.js"></script>
+
 </body>
 </html>
