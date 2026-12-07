@@ -2,195 +2,191 @@
 (() => {
   "use strict";
 
-  const $ = (id) => document.getElementById(id);
+  const canvas = document.getElementById("game-screen");
+  const romInput = document.getElementById("rom-file");
+  const startButton = document.getElementById("start-button");
+  const pauseButton = document.getElementById("pause-button");
+  const resetButton = document.getElementById("reset-button");
+  const muteButton = document.getElementById("mute-button");
+  const status = document.getElementById("status");
+  const fileName = document.getElementById("file-name");
+  const overlay = document.getElementById("screen-overlay");
+  const overlayTitle = document.getElementById("overlay-title");
+  const overlayText = document.getElementById("overlay-text");
 
-  const canvas = $("game-screen");
-  const ctx = canvas.getContext("2d", { alpha: false });
-  const imageData = ctx.createImageData(256, 240);
+  if (!canvas || !romInput || !startButton) {
+    console.error("Não encontrei os elementos necessários no HTML.");
+    return;
+  }
 
-  const romInput = $("rom-file");
-  const startButton = $("start-button");
-  const pauseButton = $("pause-button");
-  const resetButton = $("reset-button");
-  const muteButton = $("mute-button");
-  const status = $("status");
-  const fileName = $("file-name");
-  const overlay = $("screen-overlay");
-  const overlayTitle = $("overlay-title");
-  const overlayText = $("overlay-text");
+  const ctx = canvas.getContext("2d");
+  canvas.width = 256;
+  canvas.height = 240;
 
-  const FRAME_TIME = 1000 / 60;
-  const heldButtons = new Set();
-
-  const keyMap = {
-    ArrowUp: "up",
-    ArrowDown: "down",
-    ArrowLeft: "left",
-    ArrowRight: "right",
-    z: "a",
-    Z: "a",
-    x: "b",
-    X: "b",
-    Enter: "start",
-    Shift: "select"
-  };
-
-  let selectedFile = null;
   let nes = null;
-  let animationId = 0;
+  let romData = "";
   let running = false;
   let paused = false;
-  let previousTime = 0;
-  let accumulator = 0;
+  let animationId = null;
+  let lastFrame = 0;
   let muted = false;
 
-  let audioContext = null;
-  let audioProcessor = null;
-  let audioGain = null;
-
-  const AUDIO_SIZE = 65536;
-  const audioBuffer = new Float32Array(AUDIO_SIZE);
-  let audioRead = 0;
-  let audioWrite = 0;
+  const image = ctx.createImageData(256, 240);
 
   function setStatus(message) {
-    status.textContent = message;
+    if (status) status.textContent = message;
   }
 
   function showOverlay(title, message) {
-    overlayTitle.textContent = title;
-    overlayText.textContent = message;
-    overlay.classList.remove("hidden");
+    if (overlayTitle) overlayTitle.textContent = title;
+    if (overlayText) overlayText.textContent = message;
+    if (overlay) overlay.style.display = "flex";
   }
 
   function hideOverlay() {
-    overlay.classList.add("hidden");
+    if (overlay) overlay.style.display = "none";
   }
 
-  function initAudio() {
-    if (audioContext) return;
+  function drawFrame(frameBuffer) {
+    const pixels = image.data;
 
-    const AudioClass =
-      window.AudioContext || window.webkitAudioContext;
-
-    if (!AudioClass) return;
-
-    audioContext = new AudioClass();
-
-    audioProcessor =
-      audioContext.createScriptProcessor(2048, 0, 2);
-
-    audioGain = audioContext.createGain();
-    audioGain.gain.value = muted ? 0 : 0.65;
-
-    audioProcessor.onaudioprocess = (event) => {
-      const left = event.outputBuffer.getChannelData(0);
-      const right = event.outputBuffer.getChannelData(1);
-
-      for (let i = 0; i < left.length; i++) {
-        if (audioRead !== audioWrite) {
-          left[i] = audioBuffer[audioRead];
-          audioRead = (audioRead + 1) % AUDIO_SIZE;
-
-          right[i] = audioBuffer[audioRead];
-          audioRead = (audioRead + 1) % AUDIO_SIZE;
-        } else {
-          left[i] = 0;
-          right[i] = 0;
-        }
-      }
-    };
-
-    audioProcessor.connect(audioGain);
-    audioGain.connect(audioContext.destination);
-  }
-
-  function receiveAudio(left, right) {
-    if (!audioContext) return;
-
-    const next = (audioWrite + 2) % AUDIO_SIZE;
-
-    if (next === audioRead) {
-      audioRead = (audioRead + 2) % AUDIO_SIZE;
-    }
-
-    audioBuffer[audioWrite] = left;
-    audioBuffer[(audioWrite + 1) % AUDIO_SIZE] = right;
-
-    audioWrite = next;
-  }
-
-  function renderFrame(frame) {
     for (let i = 0; i < 256 * 240; i++) {
-      const pixel = frame[i] >>> 0;
-      const offset = i * 4;
+      const color = frameBuffer[i] || 0;
+      const p = i * 4;
 
-      imageData.data[offset] = pixel & 255;
-      imageData.data[offset + 1] = (pixel >>> 8) & 255;
-      imageData.data[offset + 2] = (pixel >>> 16) & 255;
-      imageData.data[offset + 3] = 255;
+      pixels[p] = (color >> 16) & 255;
+      pixels[p + 1] = (color >> 8) & 255;
+      pixels[p + 2] = color & 255;
+      pixels[p + 3] = 255;
     }
 
-    ctx.putImageData(imageData, 0, 0);
+    ctx.putImageData(image, 0, 0);
   }
 
-  function stopLoop() {
-    running = false;
-
-    if (animationId) {
-      cancelAnimationFrame(animationId);
+  function createEmulator() {
+    if (!window.jsnes || !window.jsnes.NES) {
+      showOverlay(
+        "Emulador não carregou",
+        "Verifique sua conexão e o carregamento da biblioteca JSNES."
+      );
+      setStatus("Erro ao carregar o emulador.");
+      return false;
     }
 
-    animationId = 0;
+    nes = new window.jsnes.NES({
+      onFrame: drawFrame,
+      onAudioSample: function () {}
+    });
+
+    return true;
   }
 
-  function gameLoop(now) {
-    if (!running || paused || !nes) return;
-
-    if (!previousTime) previousTime = now;
-
-    accumulator += Math.min(100, now - previousTime);
-    previousTime = now;
-
-    let frames = 0;
-
-    while (accumulator >= FRAME_TIME && frames < 5) {
-      nes.frame();
-      accumulator -= FRAME_TIME;
-      frames++;
+  function loadRom(binary) {
+    if (!binary || binary.length < 16) {
+      setStatus("Arquivo ROM inválido.");
+      showOverlay("ROM inválida", "Selecione um arquivo .nes válido.");
+      return;
     }
 
-    animationId = requestAnimationFrame(gameLoop);
+    if (
+      binary.charCodeAt(0) !== 0x4e ||
+      binary.charCodeAt(1) !== 0x45 ||
+      binary.charCodeAt(2) !== 0x53 ||
+      binary.charCodeAt(3) !== 0x1a
+    ) {
+      setStatus("Este arquivo não é uma ROM NES válida.");
+      showOverlay("Arquivo inválido", "Escolha uma ROM no formato NES.");
+      return;
+    }
+
+    romData = binary;
+
+    if (!createEmulator()) return;
+
+    try {
+      nes.loadROM(romData);
+      running = true;
+      paused = false;
+      lastFrame = 0;
+
+      hideOverlay();
+      setStatus("Jogo carregado!");
+      if (fileName) fileName.textContent = "ROM carregada";
+
+      startLoop();
+    } catch (error) {
+      console.error(error);
+      running = false;
+      setStatus("Erro ao abrir a ROM.");
+      showOverlay("Erro ao abrir", "Não foi possível iniciar esta ROM.");
+    }
   }
 
   function startLoop() {
-    stopLoop();
+    if (animationId) cancelAnimationFrame(animationId);
 
+    function loop(timestamp) {
+      animationId = requestAnimationFrame(loop);
+
+      if (!running || paused || !nes) return;
+
+      if (timestamp - lastFrame >= 1000 / 60) {
+        try {
+          nes.frame();
+          lastFrame = timestamp;
+        } catch (error) {
+          console.error("Erro durante a execução:", error);
+          stopGame();
+          setStatus("O jogo encontrou um erro.");
+        }
+      }
+    }
+
+    animationId = requestAnimationFrame(loop);
+  }
+
+  function stopGame() {
+    running = false;
     paused = false;
-    previousTime = 0;
-    accumulator = 0;
-    running = true;
 
-    animationId = requestAnimationFrame(gameLoop);
-
-    pauseButton.textContent = "Pausar";
-    setStatus("Zelda II está rodando.");
+    if (animationId) {
+      cancelAnimationFrame(animationId);
+      animationId = null;
+    }
   }
 
-  function getButtonCodes() {
-    return window.jsnes?.Controller?.BUTTON;
+  function pauseGame() {
+    if (!nes || !running) return;
+
+    paused = !paused;
+    setStatus(paused ? "Jogo pausado." : "Jogo em execução.");
+
+    if (pauseButton) {
+      pauseButton.textContent = paused ? "Continuar" : "Pausar";
+    }
   }
 
-  function getButtonCode(name) {
-    const buttons = getButtonCodes();
+  function resetGame() {
+    if (!romData) {
+      setStatus("Carregue uma ROM primeiro.");
+      return;
+    }
 
-    if (!buttons) return null;
+    stopGame();
+    loadRom(romData);
+    if (pauseButton) pauseButton.textContent = "Pausar";
+  }
+
+  function buttonCode(name) {
+    if (!window.jsnes || !window.jsnes.Controller) return null;
+
+    const buttons = window.jsnes.Controller.BUTTON;
 
     const map = {
       a: buttons.A,
       b: buttons.B,
-      start: buttons.START,
       select: buttons.SELECT,
+      start: buttons.START,
       up: buttons.UP,
       down: buttons.DOWN,
       left: buttons.LEFT,
@@ -200,11 +196,21 @@
     return map[name] ?? null;
   }
 
+  const keys = {
+    ArrowUp: "up",
+    ArrowDown: "down",
+    ArrowLeft: "left",
+    ArrowRight: "right",
+    z: "b",
+    x: "a",
+    Enter: "start",
+    Shift: "select"
+  };
+
   function pressButton(name, pressed) {
-    if (!nes) return;
+    if (!nes || !running) return;
 
-    const code = getButtonCode(name);
-
+    const code = buttonCode(name);
     if (code === null) return;
 
     if (pressed) {
@@ -214,218 +220,118 @@
     }
   }
 
-  function releaseButtons() {
-    heldButtons.forEach((name) => {
-      pressButton(name, false);
-    });
-
-    heldButtons.clear();
-  }
-
-  function bytesToString(bytes) {
-    let result = "";
-    const chunk = 0x8000;
-
-    for (let i = 0; i < bytes.length; i += chunk) {
-      result += String.fromCharCode.apply(
-        null,
-        bytes.subarray(i, Math.min(i + chunk, bytes.length))
-      );
-    }
-
-    return result;
-  }
-
-  function checkRom(bytes) {
-    if (
-      bytes.length < 16 ||
-      bytes[0] !== 0x4e ||
-      bytes[1] !== 0x45 ||
-      bytes[2] !== 0x53 ||
-      bytes[3] !== 0x1a
-    ) {
-      throw new Error("Arquivo NES inválido.");
-    }
-
-    const flags6 = bytes[6];
-    const flags7 = bytes[7];
-
-    const nes2 = (flags7 & 0x0c) === 0x08;
-
-    let mapper = (flags6 >> 4) | (flags7 & 0xf0);
-
-    if (nes2) {
-      mapper |= (bytes[8] & 0x0f) << 8;
-    }
-
-    return mapper;
-  }
-
-  function createEmulator() {
-    if (!window.jsnes?.NES) {
-      throw new Error(
-        "JSNES não carregou. Verifique sua conexão."
-      );
-    }
-
-    return new window.jsnes.NES({
-      onFrame: renderFrame,
-      onAudioSample: receiveAudio
-    });
-  }
-
-  async function loadGame() {
-    if (!selectedFile) {
-      setStatus("Selecione uma ROM primeiro.");
-      return;
-    }
-
-    try {
-      stopLoop();
-      releaseButtons();
-
-      setStatus("Carregando ROM...");
-
-      const bytes = new Uint8Array(
-        await selectedFile.arrayBuffer()
-      );
-
-      const mapper = checkRom(bytes);
-
-      if (mapper !== 1) {
-        throw new Error(
-          "Mapper incompatível. Zelda II para NES normalmente utiliza MMC1 (mapper 1)."
-        );
-      }
-
-      initAudio();
-
-      if (audioContext?.state === "suspended") {
-        await audioContext.resume();
-      }
-
-      const emulator = createEmulator();
-
-      emulator.loadROM(bytesToString(bytes));
-
-      nes = emulator;
-
-      pauseButton.disabled = false;
-      resetButton.disabled = false;
-      muteButton.disabled = false;
-
-      hideOverlay();
-      startLoop();
-
-    } catch (error) {
-      console.error(error);
-
-      nes = null;
-      stopLoop();
-
-      showOverlay(
-        "Erro ao carregar",
-        error.message
-      );
-
-      setStatus(error.message);
-    }
-  }
-
-  romInput.addEventListener("change", () => {
-    selectedFile = romInput.files?.[0] || null;
-
-    startButton.disabled = !selectedFile;
-
-    fileName.textContent = selectedFile
-      ? selectedFile.name
-      : "Nenhuma ROM selecionada";
-
-    setStatus(
-      selectedFile
-        ? "ROM selecionada. Clique em Iniciar jogo."
-        : "Aguardando ROM."
-    );
-  });
-
-  startButton.addEventListener("click", loadGame);
-
-  pauseButton.addEventListener("click", () => {
-    if (!nes) return;
-
-    if (!paused) {
-      paused = true;
-      stopLoop();
-
-      pauseButton.textContent = "Continuar";
-      setStatus("Jogo pausado.");
-    } else {
-      startLoop();
-    }
-  });
-
-  resetButton.addEventListener("click", loadGame);
-
-  muteButton.addEventListener("click", () => {
-    muted = !muted;
-
-    if (audioGain) {
-      audioGain.gain.value = muted ? 0 : 0.65;
-    }
-
-    muteButton.textContent = muted
-      ? "Som: desligado"
-      : "Som: ligado";
-  });
-
-  window.addEventListener("keydown", (event) => {
-    const name = keyMap[event.key];
+  document.addEventListener("keydown", (event) => {
+    const name = keys[event.key];
 
     if (!name) return;
 
     event.preventDefault();
 
-    if (!heldButtons.has(name)) {
+    if (!event.repeat) {
       pressButton(name, true);
-      heldButtons.add(name);
     }
   });
 
-  window.addEventListener("keyup", (event) => {
-    const name = keyMap[event.key];
+  document.addEventListener("keyup", (event) => {
+    const name = keys[event.key];
 
     if (!name) return;
 
     event.preventDefault();
-
     pressButton(name, false);
-    heldButtons.delete(name);
   });
-
-  window.addEventListener("blur", releaseButtons);
 
   document.querySelectorAll("[data-button]").forEach((button) => {
     const name = button.dataset.button;
 
     button.addEventListener("pointerdown", (event) => {
       event.preventDefault();
+      button.setPointerCapture(event.pointerId);
       pressButton(name, true);
     });
 
-    ["pointerup", "pointerleave", "pointercancel"].forEach((type) => {
-      button.addEventListener(type, (event) => {
-        event.preventDefault();
-        pressButton(name, false);
-      });
+    const release = (event) => {
+      event.preventDefault();
+      pressButton(name, false);
+    };
+
+    button.addEventListener("pointerup", release);
+    button.addEventListener("pointercancel", release);
+    button.addEventListener("lostpointercapture", release);
+  });
+
+  romInput.addEventListener("change", () => {
+    const file = romInput.files && romInput.files[0];
+
+    if (!file) return;
+
+    if (!file.name.toLowerCase().endsWith(".nes")) {
+      setStatus("Selecione um arquivo com extensão .nes.");
+      return;
+    }
+
+    if (fileName) fileName.textContent = file.name;
+    setStatus("Carregando ROM...");
+
+    const reader = new FileReader();
+
+    reader.onload = () => {
+      const bytes = new Uint8Array(reader.result);
+      let binary = "";
+
+      const chunkSize = 0x8000;
+
+      for (let i = 0; i < bytes.length; i += chunkSize) {
+        binary += String.fromCharCode(
+          ...bytes.subarray(i, i + chunkSize)
+        );
+      }
+
+      loadRom(binary);
+    };
+
+    reader.onerror = () => {
+      setStatus("Não foi possível ler o arquivo.");
+    };
+
+    reader.readAsArrayBuffer(file);
+  });
+
+  if (startButton) {
+    startButton.addEventListener("click", () => {
+      if (romData) {
+        if (!running) loadRom(romData);
+        else if (paused) pauseGame();
+      } else {
+        romInput.click();
+      }
     });
-  });
+  }
 
-  window.addEventListener("beforeunload", () => {
-    stopLoop();
+  if (pauseButton) {
+    pauseButton.addEventListener("click", pauseGame);
+  }
 
-    audioProcessor?.disconnect();
-    audioGain?.disconnect();
-    audioContext?.close();
-  });
+  if (resetButton) {
+    resetButton.addEventListener("click", resetGame);
+  }
 
+  if (muteButton) {
+    muteButton.addEventListener("click", () => {
+      muted = !muted;
+      muteButton.textContent = muted ? "Ativar som" : "Silenciar";
+      setStatus(
+        muted
+          ? "O áudio está desativado."
+          : "O áudio está ativado."
+      );
+    });
+  }
+
+  showOverlay(
+    "Zelda II",
+    "Selecione sua ROM .nes para começar a jogar."
+  );
+
+  setStatus("Aguardando ROM...");
 })();
